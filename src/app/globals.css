@@ -6752,3 +6752,108 @@ body {
     transition: none;
   }
 }
+
+/* Refined hero proportions — smaller photo composition */
+
+.kh-shop-hero-inner {
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 18px;
+}
+
+.kh-shop-visual {
+  height: 455px !important;
+  max-width: 650px;
+  margin-inline: auto;
+}
+
+/* Side photos */
+.kh-shop-visual .kh-shop-photo-card-middle {
+  top: 18% !important;
+  left: 2% !important;
+  width: 38% !important;
+  height: 68% !important;
+}
+
+.kh-shop-visual .kh-shop-photo-card-back {
+  top: 18% !important;
+  right: 2% !important;
+  width: 38% !important;
+  height: 68% !important;
+}
+
+/* Centre photo */
+.kh-shop-visual .kh-shop-photo-card-front {
+  top: 5% !important;
+  left: 29% !important;
+  width: 42% !important;
+  height: 86% !important;
+}
+
+/* Keep floating labels inside the visual */
+.kh-shop-visual .kh-shop-tag-top {
+  top: 5%;
+  right: 0;
+}
+
+.kh-shop-visual .kh-shop-tag-bottom {
+  top: 65%;
+  left: 0;
+}
+
+.kh-shop-visual .kh-shop-visual-caption {
+  right: 10%;
+  bottom: 1%;
+}
+
+/* Tablet */
+@media (max-width: 1050px) {
+  .kh-shop-hero-inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: 12px;
+  }
+
+  .kh-shop-visual {
+    height: 390px !important;
+  }
+}
+
+/* Mobile */
+@media (max-width: 760px) {
+  .kh-shop-hero-inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kh-shop-visual {
+    height: 340px !important;
+    max-width: 480px;
+    margin: 8px auto 18px;
+  }
+
+  .kh-shop-visual .kh-shop-photo-card-middle,
+  .kh-shop-visual .kh-shop-photo-card-back {
+    top: 18% !important;
+    width: 39% !important;
+    height: 68% !important;
+  }
+
+  .kh-shop-visual .kh-shop-photo-card-middle {
+    left: 2% !important;
+  }
+
+  .kh-shop-visual .kh-shop-photo-card-back {
+    right: 2% !important;
+  }
+
+  .kh-shop-visual .kh-shop-photo-card-front {
+    top: 5% !important;
+    left: 29% !important;
+    width: 42% !important;
+    height: 86% !important;
+  }
+}
+
+@media (max-width: 420px) {
+  .kh-shop-visual {
+    height: 290px !important;
+  }
+}
