@@ -1,6 +1,6 @@
-
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { Storefront } from "@/components/storefront";
 
 export const metadata: Metadata = {
@@ -38,7 +38,10 @@ export default function ShopPage() {
               </p>
 
               <div className="kh-shop-hero-actions">
-                <a href="#shop-catalogue" className="kh-btn kh-btn-primary">
+                <a
+                  href="#shop-catalogue"
+                  className="kh-btn kh-btn-primary"
+                >
                   Explore products <span>↓</span>
                 </a>
 
@@ -63,20 +66,45 @@ export default function ShopPage() {
               </div>
             </div>
 
-            <div className="kh-shop-visual" aria-hidden="true">
+            {/* Three fashion photographs */}
+            <div className="kh-shop-visual" aria-label="KwariHub fashion collection">
               <div className="kh-shop-orbit kh-shop-orbit-a" />
               <div className="kh-shop-orbit kh-shop-orbit-b" />
 
-              <div className="kh-shop-fabric-card kh-shop-fabric-card-back">
-                <div className="kh-fabric-pattern kh-fabric-pattern-gold" />
+              {/* Back: grey and coral men's fashion */}
+              <div className="kh-shop-photo-card kh-shop-photo-card-back">
+                <Image
+                  src="/images/kwarihub-fashion-man-grey.jpg"
+                  alt="Men's grey traditional fashion with coral trousers"
+                  fill
+                  priority
+                  sizes="(max-width: 760px) 35vw, 280px"
+                  className="kh-shop-fashion-image"
+                />
               </div>
 
-              <div className="kh-shop-fabric-card kh-shop-fabric-card-middle">
-                <div className="kh-fabric-pattern kh-fabric-pattern-blue" />
+              {/* Left: blue men's fashion */}
+              <div className="kh-shop-photo-card kh-shop-photo-card-middle">
+                <Image
+                  src="/images/kwarihub-fashion-man-blue.jpg"
+                  alt="Men's blue traditional Nigerian fashion"
+                  fill
+                  priority
+                  sizes="(max-width: 760px) 35vw, 280px"
+                  className="kh-shop-fashion-image"
+                />
               </div>
 
-              <div className="kh-shop-fabric-card kh-shop-fabric-card-front">
-                <div className="kh-fabric-pattern kh-fabric-pattern-white" />
+              {/* Front: women's lime-green and purple fashion */}
+              <div className="kh-shop-photo-card kh-shop-photo-card-front">
+                <Image
+                  src="/images/kwarihub-fashion-woman.jpg"
+                  alt="Women's lime-green and purple patterned fashion"
+                  fill
+                  priority
+                  sizes="(max-width: 760px) 45vw, 330px"
+                  className="kh-shop-fashion-image"
+                />
               </div>
 
               <div className="kh-shop-floating-tag kh-shop-tag-top">
@@ -254,7 +282,9 @@ function PublicFooter() {
           © {new Date().getFullYear()} KwariHub. All rights reserved.
         </span>
 
-        <a href="https://kwarihub.com">kwarihub.com ↗</a>
+        <a href="https://kwarihub.com" target="_blank" rel="noreferrer">
+          kwarihub.com ↗
+        </a>
       </div>
     </footer>
   );

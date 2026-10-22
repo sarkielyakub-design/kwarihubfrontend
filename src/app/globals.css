@@ -6494,3 +6494,261 @@ body {
     box-sizing: border-box;
   }
 }
+
+/* ==========================================
+   KWARIHUB HERO — THREE OVERLAPPING PHOTOS
+   ========================================== */
+
+.kh-shop-hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 24px;
+}
+
+.kh-shop-hero-copy {
+  position: relative;
+  z-index: 4;
+  min-width: 0;
+}
+
+.kh-shop-visual {
+  position: relative !important;
+  isolation: isolate;
+  display: block !important;
+  width: 100% !important;
+  min-width: 0;
+  height: 540px !important;
+  overflow: visible !important;
+  margin: 0;
+}
+
+/* Orbit decorations */
+.kh-shop-visual .kh-shop-orbit {
+  position: absolute;
+  z-index: 0;
+  top: 15%;
+  left: 2%;
+  width: 96%;
+  height: 76%;
+  border: 1px solid rgba(27, 166, 255, 0.65);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.kh-shop-visual .kh-shop-orbit-a {
+  transform: rotate(-15deg);
+}
+
+.kh-shop-visual .kh-shop-orbit-b {
+  transform: rotate(18deg) scale(0.9);
+  border-color: rgba(54, 190, 255, 0.35);
+}
+
+/* Shared card style */
+.kh-shop-visual .kh-shop-photo-card {
+  position: absolute !important;
+  display: block !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  border: 3px solid #fff !important;
+  border-radius: 30px !important;
+  background: #0c2345;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.27);
+  box-sizing: border-box;
+  transform-origin: center center;
+  transition: transform 300ms ease;
+}
+
+/* Next.js Image with fill */
+.kh-shop-visual .kh-shop-fashion-image {
+  position: absolute !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  object-fit: cover !important;
+}
+
+/* Left card: blue outfit */
+.kh-shop-visual .kh-shop-photo-card-middle {
+  z-index: 2 !important;
+  top: 17% !important;
+  left: 1% !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 40% !important;
+  height: 72% !important;
+  transform: rotate(-10deg);
+}
+
+.kh-shop-photo-card-middle .kh-shop-fashion-image {
+  object-position: center 20% !important;
+}
+
+/* Right card: grey and coral outfit */
+.kh-shop-visual .kh-shop-photo-card-back {
+  z-index: 1 !important;
+  top: 17% !important;
+  right: 1% !important;
+  left: auto !important;
+  bottom: auto !important;
+  width: 40% !important;
+  height: 72% !important;
+  transform: rotate(9deg);
+}
+
+.kh-shop-photo-card-back .kh-shop-fashion-image {
+  object-position: center 20% !important;
+}
+
+/* Centre card: woman's outfit */
+.kh-shop-visual .kh-shop-photo-card-front {
+  z-index: 3 !important;
+  top: 3% !important;
+  left: 29% !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 43% !important;
+  height: 92% !important;
+  transform: rotate(3deg);
+}
+
+.kh-shop-photo-card-front .kh-shop-fashion-image {
+  object-position: center 25% !important;
+}
+
+/* Floating labels remain above all three cards */
+.kh-shop-visual .kh-shop-floating-tag {
+  position: absolute;
+  z-index: 5;
+}
+
+.kh-shop-visual .kh-shop-tag-top {
+  top: 7%;
+  right: -1%;
+}
+
+.kh-shop-visual .kh-shop-tag-bottom {
+  top: 63%;
+  left: -2%;
+}
+
+.kh-shop-visual .kh-shop-visual-caption {
+  position: absolute;
+  z-index: 6;
+  right: 12%;
+  bottom: 1%;
+}
+
+/* Subtle hover animation */
+@media (hover: hover) {
+  .kh-shop-visual:hover .kh-shop-photo-card-middle {
+    transform: translateX(-5px) rotate(-12deg);
+  }
+
+  .kh-shop-visual:hover .kh-shop-photo-card-back {
+    transform: translateX(5px) rotate(11deg);
+  }
+
+  .kh-shop-visual:hover .kh-shop-photo-card-front {
+    transform: translateY(-5px) rotate(1deg);
+  }
+}
+
+/* Tablet */
+@media (max-width: 1050px) {
+  .kh-shop-hero-inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
+    gap: 12px;
+  }
+
+  .kh-shop-visual {
+    height: 440px !important;
+  }
+
+  .kh-shop-visual .kh-shop-photo-card {
+    border-radius: 23px !important;
+    border-width: 2px !important;
+  }
+
+  .kh-shop-visual .kh-shop-floating-tag {
+    padding: 10px 12px;
+    font-size: 10px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 760px) {
+  .kh-shop-hero-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .kh-shop-visual {
+    width: 100% !important;
+    max-width: 540px;
+    height: 390px !important;
+    margin: 8px auto 20px;
+  }
+
+  .kh-shop-visual .kh-shop-photo-card-middle {
+    top: 18% !important;
+    left: 2% !important;
+    width: 40% !important;
+    height: 70% !important;
+  }
+
+  .kh-shop-visual .kh-shop-photo-card-back {
+    top: 18% !important;
+    right: 2% !important;
+    width: 40% !important;
+    height: 70% !important;
+  }
+
+  .kh-shop-visual .kh-shop-photo-card-front {
+    top: 4% !important;
+    left: 29% !important;
+    width: 43% !important;
+    height: 88% !important;
+  }
+
+  .kh-shop-visual .kh-shop-tag-top {
+    top: 0;
+    right: 0;
+  }
+
+  .kh-shop-visual .kh-shop-tag-bottom {
+    top: auto;
+    bottom: 4%;
+    left: 0;
+  }
+
+  .kh-shop-visual .kh-shop-visual-caption {
+    right: 5%;
+    bottom: 0;
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 420px) {
+  .kh-shop-visual {
+    height: 320px !important;
+  }
+
+  .kh-shop-visual .kh-shop-photo-card {
+    border-radius: 17px !important;
+  }
+
+  .kh-shop-visual .kh-shop-floating-tag {
+    padding: 7px 9px;
+    font-size: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kh-shop-visual .kh-shop-photo-card {
+    transition: none;
+  }
+}

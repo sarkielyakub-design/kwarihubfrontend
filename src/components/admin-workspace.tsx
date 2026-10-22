@@ -1,7 +1,10 @@
+
 "use client";
+
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminDashboard, CurrentUser } from "@/lib/types";
+import PromotionsWorkspace from "./admin/PromotionsWorkspace";
 
 type Row = Record<string, unknown> & { uuid?: string };
 
@@ -13,6 +16,7 @@ type Section =
   | "orders"
   | "payments"
   | "withdrawals"
+  | "promotions"
   | "reviews";
 
 type ModuleConfig = {
@@ -27,14 +31,15 @@ type ModuleConfig = {
 };
 
 const nav: { id: Section; label: string; icon: string }[] = [
-  { id: "dashboard", label: "Overview", icon: "◫" },
-  { id: "users", label: "Users", icon: "◎" },
-  { id: "sellers", label: "Sellers", icon: "◇" },
-  { id: "products", label: "Products", icon: "▧" },
-  { id: "orders", label: "Orders", icon: "↗" },
-  { id: "payments", label: "Payments", icon: "₦" },
-  { id: "withdrawals", label: "Withdrawals", icon: "⇥" },
-  { id: "reviews", label: "Reviews", icon: "☆" },
+  { id: "dashboard", label: "Overview", icon: "=" },
+  { id: "users", label: "Users", icon: "U" },
+  { id: "sellers", label: "Sellers", icon: "S" },
+  { id: "products", label: "Products", icon: "P" },
+  { id: "orders", label: "Orders", icon: "O" },
+  { id: "payments", label: "Payments", icon: "N" },
+  { id: "withdrawals", label: "Withdrawals", icon: "W" },
+  { id: "reviews", label: "Reviews", icon: "R" },
+  { id: "promotions", label: "Promotions & Coupons", icon: "+" },
 ];
 
 const modules: Record<Exclude<Section, "dashboard">, ModuleConfig> = {
@@ -131,6 +136,19 @@ const modules: Record<Exclude<Section, "dashboard">, ModuleConfig> = {
       { label: "Reject", suffix: "reject", tone: "danger" },
     ],
   },
+  promotions: {
+    title: "Promotions & Coupons",
+    description:
+      "Create and manage banners, discounts, and coupon campaigns.",
+    columns: [
+      ["title", "Title"],
+      ["promotion_type", "Type"],
+      ["coupon_code", "Coupon code"],
+      ["discount_value", "Discount"],
+      ["usage_count", "Uses"],
+      ["is_active", "Status"],
+    ],
+  },
   reviews: {
     title: "Reviews",
     description: "Customer reviews and visibility controls.",
@@ -155,14 +173,14 @@ const stats: {
   icon: string;
   color: string;
 }[] = [
-  { key: "total_users", label: "Total users", icon: "◎", color: "sage" },
-  { key: "total_sellers", label: "Total sellers", icon: "◇", color: "lavender" },
-  { key: "total_products", label: "Total products", icon: "▧", color: "peach" },
-  { key: "total_categories", label: "Categories", icon: "▦", color: "blue" },
-  { key: "total_orders", label: "Total orders", icon: "↗", color: "lavender" },
-  { key: "total_payments", label: "Total payments", icon: "₦", color: "sage" },
-  { key: "total_withdrawals", label: "Withdrawals", icon: "⇥", color: "blue" },
-  { key: "total_reviews", label: "Reviews", icon: "☆", color: "peach" },
+  { key: "total_users", label: "Total users", icon: "U", color: "sage" },
+  { key: "total_sellers", label: "Total sellers", icon: "S", color: "lavender" },
+  { key: "total_products", label: "Total products", icon: "P", color: "peach" },
+  { key: "total_categories", label: "Categories", icon: "C", color: "blue" },
+  { key: "total_orders", label: "Total orders", icon: "O", color: "lavender" },
+  { key: "total_payments", label: "Total payments", icon: "N", color: "sage" },
+  { key: "total_withdrawals", label: "Withdrawals", icon: "W", color: "blue" },
+  { key: "total_reviews", label: "Reviews", icon: "R", color: "peach" },
 ];
 
 function number(value: unknown) {
@@ -170,20 +188,14 @@ function number(value: unknown) {
 }
 
 function pretty(value: string) {
-  return value
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+  return value.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 function display(value: unknown, key = "") {
-  if (value === null || value === undefined || value === "") {
-    return "—";
-  }
+  if (value === null || value === undefined || value === "") return "â€”";
 
   if (typeof value === "boolean") {
-    if (key === "is_active") {
-      return value ? "Active" : "Inactive";
-    }
+    if (key === "is_active") return value ? "Active" : "Inactive";
     return value ? "Yes" : "No";
   }
 
@@ -202,7 +214,7 @@ function display(value: unknown, key = "") {
   }
 
   if (["price", "total", "subtotal", "shipping_fee", "amount"].includes(key)) {
-    return `₦${number(value)}`;
+    return `â‚¦${number(value)}`;
   }
 
   return String(value);
@@ -227,29 +239,18 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
   const router = useRouter();
   const config = section !== "dashboard" ? modules[section] : null;
-
-  // Vendor applications use Vendor records, not ordinary User records.
   const resourcePath = section === "sellers" ? "vendors" : section;
 
-  async function getErrorMessage(
-    response: Response,
-    fallback: string,
-  ): Promise<string> {
+  async function getErrorMessage(response: Response, fallback: string): Promise<string> {
     try {
       const body: unknown = await response.json();
-
       if (body && typeof body === "object") {
-        if ("detail" in body && typeof body.detail === "string") {
-          return body.detail;
-        }
-        if ("message" in body && typeof body.message === "string") {
-          return body.message;
-        }
+        if ("detail" in body && typeof body.detail === "string") return body.detail;
+        if ("message" in body && typeof body.message === "string") return body.message;
       }
     } catch {
-      // Keep the fallback when the server response is not JSON.
+      // The server may return a non-JSON error.
     }
-
     return fallback;
   }
 
@@ -258,9 +259,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
     setError("");
 
     try {
-      const meResponse = await fetch("/api/auth/me", {
-        cache: "no-store",
-      });
+      const meResponse = await fetch("/api/auth/me", { cache: "no-store" });
 
       if (meResponse.status === 401) {
         router.replace("/admin/login");
@@ -275,16 +274,20 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
       setUser((await meResponse.json()) as CurrentUser);
 
+      // Promotions use their own dedicated workspace and API calls.
+      if (section === "promotions") {
+        setRows([]);
+        setDetail(null);
+        return;
+      }
+
       if (section === "dashboard") {
         const [summaryResponse, analyticsResponse] = await Promise.all([
           fetch("/api/admin/dashboard", { cache: "no-store" }),
           fetch("/api/admin/analytics", { cache: "no-store" }),
         ]);
 
-        if (
-          summaryResponse.status === 401 ||
-          analyticsResponse.status === 401
-        ) {
+        if (summaryResponse.status === 401 || analyticsResponse.status === 401) {
           router.replace("/admin/login");
           return;
         }
@@ -326,7 +329,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
         }
 
         const body: unknown = await response.json();
-
         const list = Array.isArray(body)
           ? body
           : body &&
@@ -372,7 +374,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
     }
 
     document.body.style.overflow = "hidden";
-
     return () => {
       document.body.style.overflow = "";
     };
@@ -415,7 +416,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
       }
 
       const body: unknown = await response.json();
-
       const record =
         body &&
         typeof body === "object" &&
@@ -450,7 +450,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
       if (answer === null) return;
 
       reason = answer.trim();
-
       if (!reason) {
         setError("Enter a rejection reason.");
         return;
@@ -474,7 +473,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
     try {
       const method = suffix === "delete" ? "DELETE" : "PATCH";
       const actionPath = suffix === "delete" ? "" : `/${suffix}`;
-
       const queryString =
         section === "withdrawals" && suffix === "reject"
           ? `?reason=${encodeURIComponent(reason)}`
@@ -502,9 +500,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
       await load();
 
-      if (detail?.uuid === row.uuid) {
-        setDetail(null);
-      }
+      if (detail?.uuid === row.uuid) setDetail(null);
     } catch (reasonValue) {
       setError(
         reasonValue instanceof Error
@@ -518,11 +514,8 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
   async function logout() {
     setSigningOut(true);
-
     try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-      });
+      await fetch("/api/auth/logout", { method: "POST" });
     } finally {
       router.replace("/admin/login");
       router.refresh();
@@ -533,13 +526,10 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
     ? `${user.first_name?.[0] ?? ""}${user.last_name?.[0] ?? ""}`.toUpperCase()
     : "KH";
 
-  const closeMobileMenu = () => {
-    setMenuOpen(false);
-  };
+  const closeMobileMenu = () => setMenuOpen(false);
 
   return (
     <div className="admin-shell">
-      {/* MOBILE OVERLAY */}
       <button
         type="button"
         className={`sidebar-overlay ${menuOpen ? "visible" : ""}`}
@@ -548,7 +538,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
         aria-hidden={!menuOpen}
       />
 
-      {/* SIDEBAR */}
       <aside className={`sidebar ${menuOpen ? "sidebar-open" : ""}`}>
         <div className="sidebar-header">
           <a
@@ -558,8 +547,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
           >
             <span className="brand-mark">K</span>
             <span className="brand-name">
-              Kwari
-              <span className="brand-light">Hub</span>
+              Kwari<span className="brand-light">Hub</span>
             </span>
           </a>
 
@@ -569,13 +557,12 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
             onClick={closeMobileMenu}
             aria-label="Close navigation"
           >
-            ×
+            Ã—
           </button>
         </div>
 
         <div className="sidebar-scroll">
           <p className="nav-caption">MARKETPLACE</p>
-
           <nav className="admin-nav">
             {nav.map((item) => (
               <a
@@ -590,7 +577,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
               >
                 <span className="nav-icon">{item.icon}</span>
                 <span className="nav-label">{item.label}</span>
-
                 {item.id === "dashboard" && (
                   <span className="nav-count">01</span>
                 )}
@@ -607,7 +593,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
           <div className="profile-row">
             <div className="avatar">{initials}</div>
-
             <div className="profile-copy">
               <strong>
                 {user
@@ -616,7 +601,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
               </strong>
               <span>{user?.email ?? "Signed in"}</span>
             </div>
-
             <button
               className="signout-icon"
               title="Sign out"
@@ -624,15 +608,13 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
               onClick={logout}
               disabled={signingOut}
             >
-              ↗
+              â†—
             </button>
           </div>
         </div>
       </aside>
 
-      {/* MAIN AREA */}
       <main className="main-area">
-        {/* TOPBAR */}
         <header className="topbar">
           <div className="topbar-left">
             <button
@@ -658,7 +640,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
           <div className="topbar-right">
             <div className="topbar-user">
               <div className="topbar-avatar">{initials}</div>
-
               <div className="topbar-user-copy">
                 <strong>
                   {user ? `${user.first_name} ${user.last_name}` : "KwariHub"}
@@ -673,13 +654,11 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
               onClick={logout}
               disabled={signingOut}
             >
-              {signingOut ? "Signing out…" : "Sign out"}
-              <span>↗</span>
+              {signingOut ? "Signing outâ€¦" : "Sign out"} <span>â†—</span>
             </button>
           </div>
         </header>
 
-        {/* PAGE CONTENT */}
         <section className="dashboard-content">
           {section === "dashboard" ? (
             <>
@@ -687,8 +666,8 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                 <div>
                   <p className="eyebrow">KWARIHUB OVERVIEW</p>
                   <h1>
-                    Good day{user ? `, ${user.first_name}` : ""}
-                    <span className="wave">✳</span>
+                    Good day{user ? `, ${user.first_name}` : ""}{" "}
+                    <span className="wave">âœ³</span>
                   </h1>
                   <p className="muted">
                     A live snapshot of your textile marketplace.
@@ -701,14 +680,11 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                   onClick={() => void load()}
                   disabled={loading}
                 >
-                  <span className={loading ? "spin" : ""}>↻</span>
-                  Refresh
+                  <span className={loading ? "spin" : ""}>â†»</span> Refresh
                 </button>
               </div>
 
-              {error && (
-                <ErrorBanner error={error} retry={() => void load()} />
-              )}
+              {error && <ErrorBanner error={error} retry={() => void load()} />}
 
               <div className="section-title">
                 <h2>Marketplace summary</h2>
@@ -724,17 +700,15 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                         {stat.icon}
                       </span>
                     </div>
-
                     <strong>
                       {loading ? (
                         <i className="skeleton" />
                       ) : dashboard ? (
                         number(dashboard[stat.key])
                       ) : (
-                        "—"
+                        "â€”"
                       )}
                     </strong>
-
                     <small>All time</small>
                   </article>
                 ))}
@@ -747,30 +721,24 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                       <p className="eyebrow">PAYMENTS</p>
                       <h2>Total revenue</h2>
                     </div>
-                    <span className="metric-icon sage">₦</span>
+                    <span className="metric-icon sage">â‚¦</span>
                   </div>
 
                   <div className="revenue-value">
                     {loading ? (
                       <i className="skeleton revenue-skeleton" />
                     ) : dashboard ? (
-                      `₦${number(dashboard.total_revenue)}`
+                      `â‚¦${number(dashboard.total_revenue)}`
                     ) : (
-                      "—"
+                      "â€”"
                     )}
                   </div>
-
                   <p className="muted">
                     Successful payments recorded by KwariHub
                   </p>
-
-                  <div className="revenue-rule">
-                    <span />
-                  </div>
-
+                  <div className="revenue-rule"><span /></div>
                   <p className="revenue-foot">
-                    <span className="status-dot" />
-                    Marketplace total
+                    <span className="status-dot" /> Marketplace total
                   </p>
                 </article>
 
@@ -780,36 +748,36 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                       <p className="eyebrow">NEEDS ATTENTION</p>
                       <h2>Pending activity</h2>
                     </div>
-                    <span className="attention-arrow">↗</span>
+                    <span className="attention-arrow">â†—</span>
                   </div>
 
                   <a className="attention-row" href="/admin/products">
-                    <div className="attention-symbol peach">▧</div>
+                    <div className="attention-symbol peach">â–§</div>
                     <div className="attention-label">
                       <strong>Products</strong>
                       <span>Awaiting review</span>
                     </div>
                     <b>
                       {loading
-                        ? "—"
+                        ? "â€”"
                         : dashboard
                           ? number(dashboard.pending_products)
-                          : "—"}
+                          : "â€”"}
                     </b>
                   </a>
 
                   <a className="attention-row" href="/admin/withdrawals">
-                    <div className="attention-symbol lavender">⇥</div>
+                    <div className="attention-symbol lavender">â‡¥</div>
                     <div className="attention-label">
                       <strong>Withdrawals</strong>
                       <span>Awaiting action</span>
                     </div>
                     <b>
                       {loading
-                        ? "—"
+                        ? "â€”"
                         : dashboard
                           ? number(dashboard.pending_withdrawals)
-                          : "—"}
+                          : "â€”"}
                     </b>
                   </a>
 
@@ -819,7 +787,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                       <strong>
                         {analytics
                           ? number(analytics.total_pending_orders)
-                          : "—"}
+                          : "â€”"}
                       </strong>
                     </div>
                     <div>
@@ -827,15 +795,15 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                       <strong>
                         {analytics
                           ? number(analytics.total_completed_orders)
-                          : "—"}
+                          : "â€”"}
                       </strong>
                     </div>
                     <div>
                       <span>Revenue</span>
                       <strong>
                         {analytics
-                          ? `₦${number(analytics.total_revenue)}`
-                          : "—"}
+                          ? `â‚¦${number(analytics.total_revenue)}`
+                          : "â€”"}
                       </strong>
                     </div>
                   </div>
@@ -847,6 +815,8 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                 <span>Figures reflect the latest API response</span>
               </footer>
             </>
+          ) : section === "promotions" ? (
+            <PromotionsWorkspace />
           ) : (
             <>
               <div className="page-heading">
@@ -862,29 +832,26 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                   onClick={() => void load()}
                   disabled={loading}
                 >
-                  <span className={loading ? "spin" : ""}>↻</span>
-                  Refresh
+                  <span className={loading ? "spin" : ""}>â†»</span> Refresh
                 </button>
               </div>
 
-              {error && (
-                <ErrorBanner error={error} retry={() => void load()} />
-              )}
+              {error && <ErrorBanner error={error} retry={() => void load()} />}
 
               <div className="table-toolbar">
                 <div className="section-title">
                   <h2>All {config?.title.toLowerCase()}</h2>
                   <span>
-                    {loading ? "Loading…" : `${filteredRows.length} records`}
+                    {loading ? "Loadingâ€¦" : `${filteredRows.length} records`}
                   </span>
                 </div>
 
                 <label className="search-box">
-                  <span>⌕</span>
+                  <span>âŒ•</span>
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder={`Search ${config?.title.toLowerCase()}…`}
+                    placeholder={`Search ${config?.title.toLowerCase()}â€¦`}
                     aria-label={`Search ${config?.title}`}
                   />
                 </label>
@@ -900,7 +867,6 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                       <th className="actions-heading">Actions</th>
                     </tr>
                   </thead>
-
                   <tbody>
                     {loading ? (
                       <tr>
@@ -908,8 +874,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                           colSpan={(config?.columns.length ?? 0) + 1}
                           className="table-state"
                         >
-                          <i className="skeleton" />
-                          Loading records…
+                          <i className="skeleton" /> Loading recordsâ€¦
                         </td>
                       </tr>
                     ) : filteredRows.length === 0 ? (
@@ -930,8 +895,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                         <tr key={row.uuid ?? index}>
                           {config?.columns.map(([key]) => (
                             <td key={key}>
-                              {key === "is_active" ||
-                              key === "is_verified" ? (
+                              {key === "is_active" || key === "is_verified" ? (
                                 <span
                                   className={`state-pill ${
                                     row[key] ? "state-on" : "state-off"
@@ -962,9 +926,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                                 onClick={() => void openDetails(row)}
                                 disabled={actionBusy === `detail:${row.uuid}`}
                               >
-                                {actionBusy === `detail:${row.uuid}`
-                                  ? "…"
-                                  : "View"}
+                                {actionBusy === `detail:${row.uuid}` ? "â€¦" : "View"}
                               </button>
 
                               {config?.actions
@@ -979,16 +941,14 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                                       action.tone === "danger" ? "danger" : ""
                                     }`}
                                     disabled={
-                                      actionBusy ===
-                                      `${row.uuid}:${action.suffix}`
+                                      actionBusy === `${row.uuid}:${action.suffix}`
                                     }
                                     onClick={() =>
                                       void runAction(row, action.suffix)
                                     }
                                   >
-                                    {actionBusy ===
-                                    `${row.uuid}:${action.suffix}`
-                                      ? "…"
+                                    {actionBusy === `${row.uuid}:${action.suffix}`
+                                      ? "â€¦"
                                       : action.label}
                                   </button>
                                 ))}
@@ -1007,22 +967,19 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
               <footer className="dashboard-footer">
                 <span>KwariHub Admin</span>
-                <span>Actions use the backend’s existing admin routes</span>
+                <span>Actions use the backendâ€™s existing admin routes</span>
               </footer>
             </>
           )}
         </section>
       </main>
 
-      {/* DETAIL PANEL */}
       {detail && (
         <div
           className="detail-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setDetail(null);
-            }
+            if (event.target === event.currentTarget) setDetail(null);
           }}
         >
           <section
@@ -1036,14 +993,13 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                 <p className="eyebrow">RECORD DETAILS</p>
                 <h2>{config?.title.slice(0, -1) || "Record"}</h2>
               </div>
-
               <button
                 type="button"
                 className="detail-close"
                 onClick={() => setDetail(null)}
                 aria-label="Close details"
               >
-                ×
+                Ã—
               </button>
             </div>
 
@@ -1134,3 +1090,5 @@ function ErrorBanner({
     </div>
   );
 }
+
+
