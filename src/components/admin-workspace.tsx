@@ -1,10 +1,25 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  LayoutDashboard,
+  Users,
+  Store,
+  Package,
+  ShoppingCart,
+  CreditCard,
+  Wallet,
+  Star,
+  Megaphone,
+  ArrowUpRight,
+  RefreshCw,
+  Search,
+  LogOut,
+  type LucideIcon,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { AdminDashboard, CurrentUser } from "@/lib/types";
-import PromotionsWorkspace from "./admin/PromotionsWorkspace";
+import PromotionsWorkspace from "@/components/admin/PromotionsWorkspace";
 
 type Row = Record<string, unknown> & { uuid?: string };
 
@@ -30,16 +45,16 @@ type ModuleConfig = {
   }[];
 };
 
-const nav: { id: Section; label: string; icon: string }[] = [
-  { id: "dashboard", label: "Overview", icon: "=" },
-  { id: "users", label: "Users", icon: "U" },
-  { id: "sellers", label: "Sellers", icon: "S" },
-  { id: "products", label: "Products", icon: "P" },
-  { id: "orders", label: "Orders", icon: "O" },
-  { id: "payments", label: "Payments", icon: "N" },
-  { id: "withdrawals", label: "Withdrawals", icon: "W" },
-  { id: "reviews", label: "Reviews", icon: "R" },
-  { id: "promotions", label: "Promotions & Coupons", icon: "+" },
+const nav: { id: Section; label: string; icon: LucideIcon }[] = [
+  { id: "dashboard", label: "Overview", icon: LayoutDashboard },
+  { id: "users", label: "Users", icon: Users },
+  { id: "sellers", label: "Sellers", icon: Store },
+  { id: "products", label: "Products", icon: Package },
+  { id: "orders", label: "Orders", icon: ShoppingCart },
+  { id: "payments", label: "Payments", icon: CreditCard },
+  { id: "withdrawals", label: "Withdrawals", icon: Wallet },
+  { id: "reviews", label: "Reviews", icon: Star },
+  { id: "promotions", label: "Promotions & Coupons", icon: Megaphone },
 ];
 
 const modules: Record<Exclude<Section, "dashboard">, ModuleConfig> = {
@@ -170,41 +185,66 @@ const modules: Record<Exclude<Section, "dashboard">, ModuleConfig> = {
 const stats: {
   key: keyof AdminDashboard;
   label: string;
-  icon: string;
+  icon: LucideIcon;
   color: string;
 }[] = [
-  { key: "total_users", label: "Total users", icon: "U", color: "sage" },
-  { key: "total_sellers", label: "Total sellers", icon: "S", color: "lavender" },
-  { key: "total_products", label: "Total products", icon: "P", color: "peach" },
-  { key: "total_categories", label: "Categories", icon: "C", color: "blue" },
-  { key: "total_orders", label: "Total orders", icon: "O", color: "lavender" },
-  { key: "total_payments", label: "Total payments", icon: "N", color: "sage" },
-  { key: "total_withdrawals", label: "Withdrawals", icon: "W", color: "blue" },
-  { key: "total_reviews", label: "Reviews", icon: "R", color: "peach" },
+  { key: "total_users", label: "Total users", icon: Users, color: "sage" },
+  { key: "total_sellers", label: "Total sellers", icon: Store, color: "lavender" },
+  { key: "total_products", label: "Total products", icon: Package, color: "peach" },
+  { key: "total_categories", label: "Categories", icon: Package, color: "blue" },
+  { key: "total_orders", label: "Total orders", icon: ShoppingCart, color: "lavender" },
+  { key: "total_payments", label: "Total payments", icon: CreditCard, color: "sage" },
+  { key: "total_withdrawals", label: "Withdrawals", icon: Wallet, color: "blue" },
+  { key: "total_reviews", label: "Reviews", icon: Star, color: "peach" },
 ];
 
-function number(value: unknown) {
-  return new Intl.NumberFormat("en-NG").format(Number(value ?? 0));
+function number(value: unknown): string {
+  const parsed = Number(value ?? 0);
+
+  return new Intl.NumberFormat("en-NG").format(
+    Number.isFinite(parsed) ? parsed : 0,
+  );
 }
 
-function pretty(value: string) {
-  return value.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase());
+function formatNaira(value: unknown): string {
+  const parsed = Number(value ?? 0);
+
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency",
+    currency: "NGN",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(parsed) ? parsed : 0);
 }
 
-function display(value: unknown, key = "") {
-  if (value === null || value === undefined || value === "") return "â€”";
+function pretty(value: string): string {
+  return value
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function display(value: unknown, key = ""): string {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
 
   if (typeof value === "boolean") {
-    if (key === "is_active") return value ? "Active" : "Inactive";
+    if (key === "is_active") {
+      return value ? "Active" : "Inactive";
+    }
+
     return value ? "Yes" : "No";
   }
 
   if (typeof value === "object") {
-    return Array.isArray(value) ? `${value.length} items` : "Details available";
+    return Array.isArray(value)
+      ? `${value.length} items`
+      : "Details available";
   }
 
   if (key.endsWith("_at") && typeof value === "string") {
     const date = new Date(value);
+
     if (!Number.isNaN(date.valueOf())) {
       return new Intl.DateTimeFormat("en-GB", {
         dateStyle: "medium",
@@ -213,21 +253,26 @@ function display(value: unknown, key = "") {
     }
   }
 
-  if (["price", "total", "subtotal", "shipping_fee", "amount"].includes(key)) {
-    return `â‚¦${number(value)}`;
+  if (
+    ["price", "total", "subtotal", "shipping_fee", "amount"].includes(key)
+  ) {
+    return formatNaira(value);
   }
 
   return String(value);
-}
-
-export function AdminWorkspace({ section: sectionProp }: { section: string }) {
+}export function AdminWorkspace({
+  section: sectionProp,
+}: {
+  section: string;
+}) {
   const section = nav.some((item) => item.id === sectionProp)
     ? (sectionProp as Section)
     : "dashboard";
 
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
-  const [analytics, setAnalytics] = useState<Record<string, unknown> | null>(null);
+  const [analytics, setAnalytics] =
+    useState<Record<string, unknown> | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [detail, setDetail] = useState<Row | null>(null);
   const [query, setQuery] = useState("");
@@ -241,16 +286,26 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
   const config = section !== "dashboard" ? modules[section] : null;
   const resourcePath = section === "sellers" ? "vendors" : section;
 
-  async function getErrorMessage(response: Response, fallback: string): Promise<string> {
+  async function getErrorMessage(
+    response: Response,
+    fallback: string,
+  ): Promise<string> {
     try {
       const body: unknown = await response.json();
+
       if (body && typeof body === "object") {
-        if ("detail" in body && typeof body.detail === "string") return body.detail;
-        if ("message" in body && typeof body.message === "string") return body.message;
+        if ("detail" in body && typeof body.detail === "string") {
+          return body.detail;
+        }
+
+        if ("message" in body && typeof body.message === "string") {
+          return body.message;
+        }
       }
     } catch {
       // The server may return a non-JSON error.
     }
+
     return fallback;
   }
 
@@ -259,7 +314,9 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
     setError("");
 
     try {
-      const meResponse = await fetch("/api/auth/me", { cache: "no-store" });
+      const meResponse = await fetch("/api/auth/me", {
+        cache: "no-store",
+      });
 
       if (meResponse.status === 401) {
         router.replace("/admin/login");
@@ -268,7 +325,10 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
       if (!meResponse.ok) {
         throw new Error(
-          await getErrorMessage(meResponse, "Could not verify your session."),
+          await getErrorMessage(
+            meResponse,
+            "Could not verify your session.",
+          ),
         );
       }
 
@@ -287,18 +347,26 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
           fetch("/api/admin/analytics", { cache: "no-store" }),
         ]);
 
-        if (summaryResponse.status === 401 || analyticsResponse.status === 401) {
+        if (
+          summaryResponse.status === 401 ||
+          analyticsResponse.status === 401
+        ) {
           router.replace("/admin/login");
           return;
         }
 
         if (!summaryResponse.ok) {
           throw new Error(
-            await getErrorMessage(summaryResponse, "Could not load dashboard."),
+            await getErrorMessage(
+              summaryResponse,
+              "Could not load dashboard.",
+            ),
           );
         }
 
-        setDashboard((await summaryResponse.json()) as AdminDashboard);
+        setDashboard(
+          (await summaryResponse.json()) as AdminDashboard,
+        );
 
         if (analyticsResponse.ok) {
           setAnalytics(
@@ -329,6 +397,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
         }
 
         const body: unknown = await response.json();
+
         const list = Array.isArray(body)
           ? body
           : body &&
@@ -350,7 +419,9 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
       setDetail(null);
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : "Could not load this page.",
+        reason instanceof Error
+          ? reason.message
+          : "Could not load this page.",
       );
     } finally {
       setLoading(false);
@@ -374,6 +445,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
     }
 
     document.body.style.overflow = "hidden";
+
     return () => {
       document.body.style.overflow = "";
     };
@@ -384,8 +456,12 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
       !query ||
       Object.entries(row).some(
         ([key, value]) =>
-          !/(password|token|secret|webhook_payload|account_number)/i.test(key) &&
-          String(value ?? "").toLowerCase().includes(query.toLowerCase()),
+          !/(password|token|secret|webhook_payload|account_number)/i.test(
+            key,
+          ) &&
+          String(value ?? "")
+            .toLowerCase()
+            .includes(query.toLowerCase()),
       ),
   );
 
@@ -411,11 +487,15 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
       if (!response.ok) {
         throw new Error(
-          await getErrorMessage(response, "Could not load record details."),
+          await getErrorMessage(
+            response,
+            "Could not load record details.",
+          ),
         );
       }
 
       const body: unknown = await response.json();
+
       const record =
         body &&
         typeof body === "object" &&
@@ -446,18 +526,27 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
     let reason = "";
 
     if (suffix === "reject" && section === "withdrawals") {
-      const answer = window.prompt("Reason for rejecting this withdrawal:");
+      const answer = window.prompt(
+        "Reason for rejecting this withdrawal:",
+      );
+
       if (answer === null) return;
 
       reason = answer.trim();
+
       if (!reason) {
         setError("Enter a rejection reason.");
         return;
       }
     } else if (
-      ["delete", "cancel", "suspend", "reject", "deactivate", "approve"].includes(
-        suffix,
-      )
+      [
+        "delete",
+        "cancel",
+        "suspend",
+        "reject",
+        "deactivate",
+        "approve",
+      ].includes(suffix)
     ) {
       const label =
         modules[section as Exclude<Section, "dashboard">].actions?.find(
@@ -473,6 +562,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
     try {
       const method = suffix === "delete" ? "DELETE" : "PATCH";
       const actionPath = suffix === "delete" ? "" : `/${suffix}`;
+
       const queryString =
         section === "withdrawals" && suffix === "reject"
           ? `?reason=${encodeURIComponent(reason)}`
@@ -494,13 +584,18 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
       if (!response.ok) {
         throw new Error(
-          await getErrorMessage(response, `Could not ${suffix} this record.`),
+          await getErrorMessage(
+            response,
+            `Could not ${suffix} this record.`,
+          ),
         );
       }
 
       await load();
 
-      if (detail?.uuid === row.uuid) setDetail(null);
+      if (detail?.uuid === row.uuid) {
+        setDetail(null);
+      }
     } catch (reasonValue) {
       setError(
         reasonValue instanceof Error
@@ -514,6 +609,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
   async function logout() {
     setSigningOut(true);
+
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
@@ -529,8 +625,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
   const closeMobileMenu = () => setMenuOpen(false);
 
   return (
-    <div className="admin-shell">
-      <button
+    <div className="admin-shell">      <button
         type="button"
         className={`sidebar-overlay ${menuOpen ? "visible" : ""}`}
         onClick={closeMobileMenu}
@@ -557,31 +652,46 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
             onClick={closeMobileMenu}
             aria-label="Close navigation"
           >
-            Ã—
+            ×
           </button>
         </div>
 
         <div className="sidebar-scroll">
           <p className="nav-caption">MARKETPLACE</p>
+
           <nav className="admin-nav">
-            {nav.map((item) => (
-              <a
-                key={item.id}
-                className={`nav-item ${section === item.id ? "active" : ""}`}
-                href={
-                  item.id === "dashboard"
-                    ? "/admin/dashboard"
-                    : `/admin/${item.id}`
-                }
-                onClick={closeMobileMenu}
-              >
-                <span className="nav-icon">{item.icon}</span>
-                <span className="nav-label">{item.label}</span>
-                {item.id === "dashboard" && (
-                  <span className="nav-count">01</span>
-                )}
-              </a>
-            ))}
+            {nav.map((item) => {
+              const Icon = item.icon;
+
+              return (
+                <a
+                  key={item.id}
+                  className={`nav-item ${
+                    section === item.id ? "active" : ""
+                  }`}
+                  href={
+                    item.id === "dashboard"
+                      ? "/admin/dashboard"
+                      : `/admin/${item.id}`
+                  }
+                  onClick={closeMobileMenu}
+                >
+                  <span className="nav-icon">
+                    <Icon
+                      size={20}
+                      strokeWidth={1.9}
+                      aria-hidden="true"
+                    />
+                  </span>
+
+                  <span className="nav-label">{item.label}</span>
+
+                  {item.id === "dashboard" && (
+                    <span className="nav-count">01</span>
+                  )}
+                </a>
+              );
+            })}
           </nav>
         </div>
 
@@ -593,6 +703,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
           <div className="profile-row">
             <div className="avatar">{initials}</div>
+
             <div className="profile-copy">
               <strong>
                 {user
@@ -601,6 +712,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
               </strong>
               <span>{user?.email ?? "Signed in"}</span>
             </div>
+
             <button
               className="signout-icon"
               title="Sign out"
@@ -608,7 +720,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
               onClick={logout}
               disabled={signingOut}
             >
-              â†—
+              <LogOut size={18} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -640,9 +752,12 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
           <div className="topbar-right">
             <div className="topbar-user">
               <div className="topbar-avatar">{initials}</div>
+
               <div className="topbar-user-copy">
                 <strong>
-                  {user ? `${user.first_name} ${user.last_name}` : "KwariHub"}
+                  {user
+                    ? `${user.first_name} ${user.last_name}`
+                    : "KwariHub"}
                 </strong>
                 <span>Administrator</span>
               </div>
@@ -654,7 +769,8 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
               onClick={logout}
               disabled={signingOut}
             >
-              {signingOut ? "Signing outâ€¦" : "Sign out"} <span>â†—</span>
+              {signingOut ? "Signing out…" : "Sign out"}
+              <ArrowUpRight size={16} aria-hidden="true" />
             </button>
           </div>
         </header>
@@ -665,10 +781,12 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
               <div className="page-heading">
                 <div>
                   <p className="eyebrow">KWARIHUB OVERVIEW</p>
+
                   <h1>
                     Good day{user ? `, ${user.first_name}` : ""}{" "}
-                    <span className="wave">âœ³</span>
+                    <span className="wave">✳</span>
                   </h1>
+
                   <p className="muted">
                     A live snapshot of your textile marketplace.
                   </p>
@@ -680,11 +798,21 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                   onClick={() => void load()}
                   disabled={loading}
                 >
-                  <span className={loading ? "spin" : ""}>â†»</span> Refresh
+                  <RefreshCw
+                    className={loading ? "spin" : ""}
+                    size={16}
+                    aria-hidden="true"
+                  />
+                  Refresh
                 </button>
               </div>
 
-              {error && <ErrorBanner error={error} retry={() => void load()} />}
+              {error && (
+                <ErrorBanner
+                  error={error}
+                  retry={() => void load()}
+                />
+              )}
 
               <div className="section-title">
                 <h2>Marketplace summary</h2>
@@ -692,26 +820,37 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
               </div>
 
               <div className="metric-grid">
-                {stats.map((stat) => (
-                  <article className="metric-card" key={stat.key}>
-                    <div className="metric-top">
-                      <span>{stat.label}</span>
-                      <span className={`metric-icon ${stat.color}`}>
-                        {stat.icon}
-                      </span>
-                    </div>
-                    <strong>
-                      {loading ? (
-                        <i className="skeleton" />
-                      ) : dashboard ? (
-                        number(dashboard[stat.key])
-                      ) : (
-                        "â€”"
-                      )}
-                    </strong>
-                    <small>All time</small>
-                  </article>
-                ))}
+                {stats.map((stat) => {
+                  const Icon = stat.icon;
+
+                  return (
+                    <article className="metric-card" key={stat.key}>
+                      <div className="metric-top">
+                        <span>{stat.label}</span>
+
+                        <span className={`metric-icon ${stat.color}`}>
+                          <Icon
+                            size={20}
+                            strokeWidth={1.9}
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </div>
+
+                      <strong>
+                        {loading ? (
+                          <i className="skeleton" />
+                        ) : dashboard ? (
+                          number(dashboard[stat.key])
+                        ) : (
+                          "—"
+                        )}
+                      </strong>
+
+                      <small>All time</small>
+                    </article>
+                  );
+                })}
               </div>
 
               <div className="lower-grid">
@@ -721,24 +860,33 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                       <p className="eyebrow">PAYMENTS</p>
                       <h2>Total revenue</h2>
                     </div>
-                    <span className="metric-icon sage">â‚¦</span>
+
+                    <span className="metric-icon sage">
+                      <CreditCard size={20} aria-hidden="true" />
+                    </span>
                   </div>
 
                   <div className="revenue-value">
                     {loading ? (
                       <i className="skeleton revenue-skeleton" />
                     ) : dashboard ? (
-                      `â‚¦${number(dashboard.total_revenue)}`
+                      formatNaira(dashboard.total_revenue)
                     ) : (
-                      "â€”"
+                      "—"
                     )}
                   </div>
+
                   <p className="muted">
                     Successful payments recorded by KwariHub
                   </p>
-                  <div className="revenue-rule"><span /></div>
+
+                  <div className="revenue-rule">
+                    <span />
+                  </div>
+
                   <p className="revenue-foot">
-                    <span className="status-dot" /> Marketplace total
+                    <span className="status-dot" />
+                    Marketplace total
                   </p>
                 </article>
 
@@ -748,36 +896,47 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                       <p className="eyebrow">NEEDS ATTENTION</p>
                       <h2>Pending activity</h2>
                     </div>
-                    <span className="attention-arrow">â†—</span>
+
+                    <span className="attention-arrow">
+                      <ArrowUpRight size={20} aria-hidden="true" />
+                    </span>
                   </div>
 
                   <a className="attention-row" href="/admin/products">
-                    <div className="attention-symbol peach">â–§</div>
+                    <div className="attention-symbol peach">
+                      <Package size={20} aria-hidden="true" />
+                    </div>
+
                     <div className="attention-label">
                       <strong>Products</strong>
                       <span>Awaiting review</span>
                     </div>
+
                     <b>
                       {loading
-                        ? "â€”"
+                        ? "—"
                         : dashboard
                           ? number(dashboard.pending_products)
-                          : "â€”"}
+                          : "—"}
                     </b>
                   </a>
 
                   <a className="attention-row" href="/admin/withdrawals">
-                    <div className="attention-symbol lavender">â‡¥</div>
+                    <div className="attention-symbol lavender">
+                      <Wallet size={20} aria-hidden="true" />
+                    </div>
+
                     <div className="attention-label">
                       <strong>Withdrawals</strong>
                       <span>Awaiting action</span>
                     </div>
+
                     <b>
                       {loading
-                        ? "â€”"
+                        ? "—"
                         : dashboard
                           ? number(dashboard.pending_withdrawals)
-                          : "â€”"}
+                          : "—"}
                     </b>
                   </a>
 
@@ -787,23 +946,25 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                       <strong>
                         {analytics
                           ? number(analytics.total_pending_orders)
-                          : "â€”"}
+                          : "—"}
                       </strong>
                     </div>
+
                     <div>
                       <span>Completed orders</span>
                       <strong>
                         {analytics
                           ? number(analytics.total_completed_orders)
-                          : "â€”"}
+                          : "—"}
                       </strong>
                     </div>
+
                     <div>
                       <span>Revenue</span>
                       <strong>
                         {analytics
-                          ? `â‚¦${number(analytics.total_revenue)}`
-                          : "â€”"}
+                          ? formatNaira(analytics.total_revenue)
+                          : "—"}
                       </strong>
                     </div>
                   </div>
@@ -832,26 +993,39 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                   onClick={() => void load()}
                   disabled={loading}
                 >
-                  <span className={loading ? "spin" : ""}>â†»</span> Refresh
+                  <RefreshCw
+                    className={loading ? "spin" : ""}
+                    size={16}
+                    aria-hidden="true"
+                  />
+                  Refresh
                 </button>
               </div>
 
-              {error && <ErrorBanner error={error} retry={() => void load()} />}
+              {error && (
+                <ErrorBanner
+                  error={error}
+                  retry={() => void load()}
+                />
+              )}
 
               <div className="table-toolbar">
                 <div className="section-title">
                   <h2>All {config?.title.toLowerCase()}</h2>
                   <span>
-                    {loading ? "Loadingâ€¦" : `${filteredRows.length} records`}
+                    {loading
+                      ? "Loading…"
+                      : `${filteredRows.length} records`}
                   </span>
                 </div>
 
                 <label className="search-box">
-                  <span>âŒ•</span>
+                  <Search size={18} aria-hidden="true" />
+
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder={`Search ${config?.title.toLowerCase()}â€¦`}
+                    placeholder={`Search ${config?.title.toLowerCase()}…`}
                     aria-label={`Search ${config?.title}`}
                   />
                 </label>
@@ -867,6 +1041,7 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                       <th className="actions-heading">Actions</th>
                     </tr>
                   </thead>
+
                   <tbody>
                     {loading ? (
                       <tr>
@@ -874,7 +1049,8 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                           colSpan={(config?.columns.length ?? 0) + 1}
                           className="table-state"
                         >
-                          <i className="skeleton" /> Loading recordsâ€¦
+                          <i className="skeleton" />
+                          Loading records…
                         </td>
                       </tr>
                     ) : filteredRows.length === 0 ? (
@@ -895,7 +1071,8 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                         <tr key={row.uuid ?? index}>
                           {config?.columns.map(([key]) => (
                             <td key={key}>
-                              {key === "is_active" || key === "is_verified" ? (
+                              {key === "is_active" ||
+                              key === "is_verified" ? (
                                 <span
                                   className={`state-pill ${
                                     row[key] ? "state-on" : "state-off"
@@ -906,7 +1083,8 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                               ) : (
                                 <span
                                   className={
-                                    key === "comment" || key === "narration"
+                                    key === "comment" ||
+                                    key === "narration"
                                       ? "cell-truncate"
                                       : ""
                                   }
@@ -924,31 +1102,43 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                                 className="view-action"
                                 type="button"
                                 onClick={() => void openDetails(row)}
-                                disabled={actionBusy === `detail:${row.uuid}`}
+                                disabled={
+                                  actionBusy === `detail:${row.uuid}`
+                                }
                               >
-                                {actionBusy === `detail:${row.uuid}` ? "â€¦" : "View"}
+                                {actionBusy === `detail:${row.uuid}`
+                                  ? "…"
+                                  : "View"}
                               </button>
 
                               {config?.actions
                                 ?.filter((action) =>
-                                  actionVisible(section, action.suffix, row),
+                                  actionVisible(
+                                    section,
+                                    action.suffix,
+                                    row,
+                                  ),
                                 )
                                 .map((action) => (
                                   <button
                                     key={action.suffix}
                                     type="button"
                                     className={`row-action ${
-                                      action.tone === "danger" ? "danger" : ""
+                                      action.tone === "danger"
+                                        ? "danger"
+                                        : ""
                                     }`}
                                     disabled={
-                                      actionBusy === `${row.uuid}:${action.suffix}`
+                                      actionBusy ===
+                                      `${row.uuid}:${action.suffix}`
                                     }
                                     onClick={() =>
                                       void runAction(row, action.suffix)
                                     }
                                   >
-                                    {actionBusy === `${row.uuid}:${action.suffix}`
-                                      ? "â€¦"
+                                    {actionBusy ===
+                                    `${row.uuid}:${action.suffix}`
+                                      ? "…"
                                       : action.label}
                                   </button>
                                 ))}
@@ -967,19 +1157,21 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
 
               <footer className="dashboard-footer">
                 <span>KwariHub Admin</span>
-                <span>Actions use the backendâ€™s existing admin routes</span>
+                <span>
+                  Actions use the backend’s existing admin routes
+                </span>
               </footer>
             </>
           )}
         </section>
-      </main>
-
-      {detail && (
+      </main>      {detail && (
         <div
           className="detail-backdrop"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setDetail(null);
+            if (event.target === event.currentTarget) {
+              setDetail(null);
+            }
           }}
         >
           <section
@@ -993,13 +1185,14 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
                 <p className="eyebrow">RECORD DETAILS</p>
                 <h2>{config?.title.slice(0, -1) || "Record"}</h2>
               </div>
+
               <button
                 type="button"
                 className="detail-close"
                 onClick={() => setDetail(null)}
                 aria-label="Close details"
               >
-                Ã—
+                ×
               </button>
             </div>
 
@@ -1025,7 +1218,11 @@ export function AdminWorkspace({ section: sectionProp }: { section: string }) {
   );
 }
 
-function actionVisible(section: Section, suffix: string, row: Row) {
+function actionVisible(
+  section: Section,
+  suffix: string,
+  row: Row,
+) {
   if (section === "users" && suffix === "activate") {
     return row.is_active === false;
   }
@@ -1084,11 +1281,10 @@ function ErrorBanner({
   return (
     <div className="error-banner" role="alert">
       <span>{error}</span>
+
       <button type="button" onClick={retry}>
         Try again
       </button>
     </div>
   );
 }
-
-
