@@ -1,8 +1,56 @@
-
+﻿
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, money, dateTime } from "@/lib/api";
+import { money, dateTime } from "@/lib/api";
+
+async function adminApi<T = unknown>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(options.headers);
+
+  if (
+    options.body &&
+    !(options.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  let response: Response;
+
+  try {
+    response = await fetch(path, {
+      ...options,
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error("Unable to connect to KwariHub. Check your internet connection.");
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    const detail = data?.detail;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : typeof data?.message === "string"
+          ? data.message
+          : `Request failed (${response.status}).`;
+
+    throw new Error(message);
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  const text = await response.text();
+  if (!text) return undefined as T;
+
+  return JSON.parse(text) as T;
+}
 
 type PromotionType = "banner" | "discount" | "coupon";
 type DiscountType = "percentage" | "fixed";
@@ -116,9 +164,9 @@ export default function PromotionsWorkspace() {
     setError("");
 
     try {
-      const result = await api<
+      const result = await adminApi<
         Promotion[] | { data?: Promotion[]; items?: Promotion[] }
-      >("/promotions/admin/list");
+      >("/api/admin/promotions/admin/list");
 
       const records = Array.isArray(result)
         ? result
@@ -305,13 +353,13 @@ export default function PromotionsWorkspace() {
       const payload = buildPayload();
 
       if (editingId !== null) {
-        await api(`/promotions/admin/${editingId}`, {
+        await adminApi(`/api/admin/promotions/admin/${editingId}`, {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
         setNotice("Promotion updated successfully.");
       } else {
-        await api("/promotions/admin", {
+        await adminApi("/api/admin/promotions/admin", {
           method: "POST",
           body: JSON.stringify(payload),
         });
@@ -336,8 +384,8 @@ export default function PromotionsWorkspace() {
     setNotice("");
 
     try {
-      await api(
-        `/promotions/admin/${item.id}/${action}`,
+      await adminApi(
+        `/api/admin/promotions/admin/${item.id}/${action}`,
         { method: "PATCH" },
       );
 
@@ -367,7 +415,7 @@ export default function PromotionsWorkspace() {
     setNotice("");
 
     try {
-      await api(`/promotions/admin/${item.id}`, {
+      await adminApi(`/promotions/admin/${item.id}`, {
         method: "DELETE",
       });
 
@@ -422,7 +470,7 @@ export default function PromotionsWorkspace() {
           disabled={loading}
           className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
         >
-          {loading ? "Refreshing…" : "Refresh"}
+          {loading ? "Refreshingâ€¦" : "Refresh"}
         </button>
       </header>
 
@@ -684,7 +732,7 @@ export default function PromotionsWorkspace() {
           className="rounded-lg bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {saving
-            ? "Saving…"
+            ? "Savingâ€¦"
             : editingId === null
               ? "Create promotion"
               : "Save changes"}
@@ -698,7 +746,7 @@ export default function PromotionsWorkspace() {
               All promotions
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              {loading ? "Loading…" : `${filtered.length} records`}
+              {loading ? "Loadingâ€¦" : `${filtered.length} records`}
             </p>
           </div>
 
@@ -712,7 +760,7 @@ export default function PromotionsWorkspace() {
 
         {loading ? (
           <p className="p-8 text-sm text-slate-500">
-            Loading promotions…
+            Loading promotionsâ€¦
           </p>
         ) : filtered.length === 0 ? (
           <p className="p-8 text-sm text-slate-500">
@@ -756,7 +804,7 @@ export default function PromotionsWorkspace() {
 
                     <td className="px-4 py-4">
                       {item.discount_value == null
-                        ? "—"
+                        ? "â€”"
                         : item.discount_type === "percentage"
                           ? `${item.discount_value}%`
                           : money(item.discount_value)}
@@ -815,7 +863,7 @@ export default function PromotionsWorkspace() {
                             className="font-semibold text-slate-700 hover:underline disabled:opacity-50"
                           >
                             {busyId === item.id
-                              ? "Working…"
+                              ? "Workingâ€¦"
                               : item.is_active
                                 ? "Pause"
                                 : "Publish"}
@@ -861,3 +909,4 @@ function StatCard({
     </article>
   );
 }
+
