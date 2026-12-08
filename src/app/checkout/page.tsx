@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { money } from "@/lib/api";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { api, money, type Variant } from "@/lib/api";
 
 type CartLine = {
   uuid: string;
@@ -13,24 +13,32 @@ type CartLine = {
 };
 
 type CheckoutResponse = {
-  order_uuid?: string;
-  reference?: string;
-  checkout_url?: string;
-  payment_url?: string;
-  message?: string;
+  payment_reference: string;
+  checkout_url: string | null;
 };
 
 type PaymentStatus = {
-  status?: string;
-  payment_status?: string;
-  order_status?: string;
-  message?: string;
+  payment_status: string;
+  order_status: string;
 };
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://kwarihub-backend-production-ea77.up.railway.app/api/v1"
-).replace(/\/+$/, "");
+type CheckoutAttempt = {
+  fingerprint: string;
+  key: string;
+  reference?: string;
+  cartSnapshot?: string | null;
+  checkoutUrl?: string;
+};
+
+const ATTEMPT_KEY = "kwarihub_checkout_attempt";
+
+function readAttempt(): CheckoutAttempt | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(ATTEMPT_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+}
 
 const CART_KEY = "kwarihub_guest_cart";
 const TOKEN_KEY = "kwarihub_access_token";
@@ -61,7 +69,12 @@ function CheckoutLoading() {
 
 function CheckoutContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
 
+  const [variants, setVariants] = useState<Record<string, Variant[]>>({});
+  const [selection, setSelection] = useState<Record<string, string>>({});
+  const [variantError, setVariantError] = useState("");
+  const inFlight = useRef(false);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [signedIn, setSignedIn] = useState(false);
   const [ready, setReady] = useState(false);
@@ -69,21 +82,51 @@ function CheckoutContent() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [resumeUrl, setResumeUrl] = useState("");
   const [paymentStatus, setPaymentStatus] =
     useState<PaymentStatus | null>(null);
 
-  const reference = searchParams.get("reference");
-  const paymentReference = searchParams.get("paymentReference");
+  const reference = searchParams.get("reference") ?? searchParams.get("trxref");
   const paymentReturned = searchParams.get("payment");
+  const fromApp = searchParams.get("source") === "app";
+  const productIds = useMemo(() => cart.map((line) => line.uuid).join(","), [cart]);
 
-  const total = useMemo(
-    () =>
-      cart.reduce(
-        (sum, line) =>
-          sum + Number(line.price) * Number(line.quantity),
-        0,
-      ),
-    [cart],
+  useEffect(() => {
+    if (!productIds || fromApp) return;
+    const controller = new AbortController();
+    Promise.all(productIds.split(",").map(async (uuid) => {
+      const result = await api<Variant[]>(`/products/${encodeURIComponent(uuid)}/variants`, {
+        skipAuth: true,
+        signal: controller.signal,
+      });
+      return [uuid, result.filter((variant) => variant.is_active && variant.quantity > 0)] as const;
+    })).then((entries) => {
+      if (!controller.signal.aborted) {
+        setVariants(Object.fromEntries(entries));
+        setVariantError("");
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) setVariantError("Could not load product options. Refresh to try again.");
+    });
+    return () => controller.abort();
+  }, [productIds, fromApp]);
+
+  function selectedVariant(uuid: string) {
+    const options = variants[uuid] ?? [];
+    return options.length === 1 ? options[0] : options.find((option) => option.uuid === selection[uuid]);
+  }
+
+  const checkoutCart = cart.map((line) => ({
+    ...line,
+    variant: selectedVariant(line.uuid),
+  }));
+  const canCheckout = checkoutCart.length > 0 && checkoutCart.every(
+    (line) => line.variant && line.quantity <= line.variant.quantity,
+  );
+
+  const total = checkoutCart.reduce(
+    (sum, line) => sum + Number(line.variant?.price ?? line.price) * line.quantity,
+    0,
   );
 
   const loadCart = useCallback(() => {
@@ -123,95 +166,52 @@ function CheckoutContent() {
   }, []);
 
   useEffect(() => {
-    setSignedIn(Boolean(localStorage.getItem(TOKEN_KEY)));
-    loadCart();
-    setReady(true);
-  }, [loadCart]);
+    const frame = requestAnimationFrame(() => {
+      const signedIn = Boolean(localStorage.getItem(TOKEN_KEY));
+      setSignedIn(signedIn);
+      loadCart();
+      setReady(true);
+      const pendingReference = readAttempt()?.reference;
+      if (!window.location.search && pendingReference && signedIn) {
+        router.replace(`/checkout?reference=${encodeURIComponent(pendingReference)}`);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loadCart, router]);
 
-  // Verify payment returns with the backend, never from URL data alone.
   useEffect(() => {
-    if (!reference && !paymentReference && !paymentReturned) return;
+    if (!reference || fromApp || !signedIn) return;
 
-    if (paymentReturned?.toLowerCase() === "cancelled") {
-      setNotice(
-        "Payment was cancelled. Your order has not been confirmed as paid.",
-      );
-      return;
-    }
-
-    const ref = reference ?? paymentReference ?? "";
-
-    if (!ref) {
-      setNotice(
-        "Payment return received. Sign in and check your order status.",
-      );
-      return;
-    }
-
+    const ref = reference;
     let cancelled = false;
 
     async function verifyReturn() {
-      const token = localStorage.getItem(TOKEN_KEY);
-
-      if (!token) {
-        setNotice(
-          "Please sign in to check the status of your payment.",
-        );
-        return;
-      }
-
       try {
-        const response = await fetch(
-          `${API_BASE_URL}/payments/monnify/verify/${encodeURIComponent(ref)}`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              Accept: "application/json",
-            },
-            cache: "no-store",
-          },
+        const result = await api<PaymentStatus>(
+          `/payments/verify/${encodeURIComponent(ref)}`,
         );
-
-        const data: unknown = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          const detail =
-            data && typeof data === "object"
-              ? (data as { detail?: string; message?: string })
-              : {};
-
-          throw new Error(
-            detail.detail ||
-              detail.message ||
-              "We could not verify this payment yet.",
-          );
-        }
-
         if (cancelled) return;
 
-        const result = data as PaymentStatus;
         setPaymentStatus(result);
+        const attempt = readAttempt();
+        const matches = attempt?.reference === ref;
 
-        const status = String(
-          result.payment_status || result.status || "",
-        ).toUpperCase();
-
-        if (
-          ["PAID", "SUCCESS", "SUCCESSFUL"].includes(status)
-        ) {
-          localStorage.removeItem(CART_KEY);
-          setCart([]);
-          setNotice(
-            "Payment verified. Your order confirmation is being updated.",
-          );
-        } else if (["FAILED", "CANCELLED"].includes(status)) {
-          setNotice(
-            "The payment was not completed. Check your order status before trying again.",
-          );
+        if (result.payment_status === "PAID") {
+          if (matches && localStorage.getItem(CART_KEY) === attempt.cartSnapshot) {
+            localStorage.removeItem(CART_KEY);
+            setCart([]);
+          }
+          if (matches) sessionStorage.removeItem(ATTEMPT_KEY);
+          setNotice("Payment verified. Your order has been paid.");
+        } else if (["FAILED", "CANCELLED"].includes(result.payment_status)) {
+          if (matches) sessionStorage.removeItem(ATTEMPT_KEY);
+          setNotice("Payment did not complete. You can try checkout again.");
         } else {
-          setNotice(
-            "Your payment is still being confirmed. Please check again shortly.",
-          );
+          if (matches && attempt.checkoutUrl) {
+            const destination = new URL(attempt.checkoutUrl);
+            if (destination.origin === "https://checkout.paystack.com") setResumeUrl(destination.href);
+          }
+          setNotice("Your payment is awaiting confirmation. Refresh to check again.");
         }
       } catch (err) {
         if (!cancelled) {
@@ -229,7 +229,7 @@ function CheckoutContent() {
     return () => {
       cancelled = true;
     };
-  }, [reference, paymentReference, paymentReturned]);
+  }, [reference, fromApp, signedIn]);
 
   function changeQuantity(uuid: string, quantity: number) {
     const next = cart
@@ -250,13 +250,14 @@ function CheckoutContent() {
     const token = localStorage.getItem(TOKEN_KEY);
 
     if (!token) {
-      window.location.href =
-        "/account?next=" + encodeURIComponent("/checkout");
+      router.push("/account?next=%2Fcheckout");
       return;
     }
 
-    if (cart.length === 0) {
-      setError("Your cart is empty.");
+    if (inFlight.current) return;
+
+    if (!canCheckout) {
+      setError("Select an available option and quantity for each item.");
       return;
     }
 
@@ -265,78 +266,69 @@ function CheckoutContent() {
       return;
     }
 
+    inFlight.current = true;
     setSubmitting(true);
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/payments/monnify/initialize`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify({
-            shipping_address: shippingAddress.trim(),
-          }),
-        },
+      const request = {
+        shipping_address: shippingAddress.trim(),
+        redirect_url: new URL("/checkout", window.location.origin).href,
+        items: checkoutCart.map((line) => ({
+          variant_uuid: line.variant!.uuid,
+          quantity: line.quantity,
+        })).sort((a, b) => a.variant_uuid.localeCompare(b.variant_uuid)),
+      };
+      const digest = await crypto.subtle.digest(
+        "SHA-256", new TextEncoder().encode(JSON.stringify(request)),
       );
+      const fingerprint = Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+      const previous = readAttempt();
+      const key = previous?.fingerprint === fingerprint ? previous.key : crypto.randomUUID();
+      const attempt: CheckoutAttempt = {
+        fingerprint,
+        key,
+        cartSnapshot: localStorage.getItem(CART_KEY),
+      };
+      sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempt));
 
-      const data: unknown = await response.json().catch(() => ({}));
+      const result = await api<CheckoutResponse>("/orders/checkout", {
+        method: "POST",
+        body: JSON.stringify({ ...request, idempotency_key: key }),
+      });
 
-      if (!response.ok) {
-        const detail =
-          data && typeof data === "object"
-            ? (data as { detail?: string; message?: string })
-            : {};
-
-        throw new Error(
-          detail.detail ||
-            detail.message ||
-            "Could not start checkout. Please try again.",
-        );
+      attempt.reference = result.payment_reference;
+      sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempt));
+      if (!result.checkout_url) {
+        router.replace(`/checkout?reference=${encodeURIComponent(result.payment_reference)}`);
+        return;
       }
 
-      const result = data as CheckoutResponse;
-      const checkoutUrl = result.checkout_url || result.payment_url;
-
-      if (!checkoutUrl) {
-        throw new Error(
-          "The server did not return a Monnify checkout URL.",
-        );
-      }
-
-      let destination: URL;
-
-      try {
-        destination = new URL(checkoutUrl);
-      } catch {
+      const destination = new URL(result.checkout_url);
+      if (destination.origin !== "https://checkout.paystack.com") {
         throw new Error("The payment URL returned by the server is invalid.");
       }
 
-      if (
-        destination.protocol !== "https:" ||
-        !(
-          destination.hostname === "monnify.com" ||
-          destination.hostname.endsWith(".monnify.com")
-        )
-      ) {
-        throw new Error(
-          "The payment URL returned by the server is invalid.",
-        );
-      }
-
-      window.location.assign(destination.toString());
+      attempt.checkoutUrl = destination.href;
+      sessionStorage.setItem(ATTEMPT_KEY, JSON.stringify(attempt));
+      window.location.assign(destination.href);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
           : "Something went wrong while starting checkout.",
       );
+      inFlight.current = false;
       setSubmitting(false);
     }
   }
+
+  const returnNotice = fromApp
+    ? "Return to the KwariHub app and tap Check payment status."
+    : !reference && paymentReturned
+      ? "Check your orders for the current payment status."
+      : notice;
 
   return (
     <>
@@ -356,22 +348,34 @@ function CheckoutContent() {
           continue to secure payment.
         </p>
 
-        {notice && (
+        {returnNotice && (
           <div className="form-notice" role="status">
-            {notice}
+            {returnNotice}
             {paymentStatus?.order_status && (
               <p>Order status: {paymentStatus.order_status}</p>
+            )}
+            {reference && paymentStatus?.payment_status === "PENDING" && (
+              <button type="button" onClick={() => window.location.reload()}>
+                Check payment status
+              </button>
+            )}
+            {paymentStatus?.payment_status === "PENDING" && resumeUrl && (
+              <p><a href={resumeUrl}>Reopen Paystack checkout</a></p>
             )}
           </div>
         )}
 
-        {error && (
+        {(error || variantError) && (
           <div className="checkout-error" role="alert">
-            {error}
+            {error || variantError}
           </div>
         )}
 
-        {!ready ? (
+        {fromApp ? null : reference && !signedIn ? (
+          <Link href={`/account?next=${encodeURIComponent(`/checkout?reference=${encodeURIComponent(reference)}`)}`}>
+            Sign in to check payment
+          </Link>
+        ) : reference && (!paymentStatus || !["PAID", "FAILED", "CANCELLED"].includes(paymentStatus.payment_status)) ? null : !ready ? (
           <div className="catalogue-state">Loading your cart…</div>
         ) : cart.length === 0 ? (
           <div className="empty-cart">
@@ -387,7 +391,7 @@ function CheckoutContent() {
             <section className="cart-lines">
               <h2>Your items ({cart.length})</h2>
 
-              {cart.map((line) => (
+              {checkoutCart.map((line) => (
                 <article className="cart-line" key={line.uuid}>
                   <div className="cart-line-mark">KH</div>
 
@@ -398,7 +402,32 @@ function CheckoutContent() {
                       {line.name}
                     </Link>
 
-                    <strong>{money(line.price)}</strong>
+                    {(variants[line.uuid]?.length ?? 0) > 1 && (
+                      <label>
+                        Product option
+                        <select
+                          value={line.variant?.uuid ?? ""}
+                          disabled={submitting}
+                          onChange={(event) => setSelection({
+                            ...selection,
+                            [line.uuid]: event.target.value,
+                          })}
+                        >
+                          <option value="">Choose an option</option>
+                          {variants[line.uuid].map((variant) => (
+                            <option key={variant.uuid} value={variant.uuid}>
+                              {[variant.color, variant.size, variant.material].filter(Boolean).join(" / ") || variant.sku}
+                              {" · "}{money(variant.price)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <strong>{money(line.variant?.price ?? line.price)}</strong>
+                    {variants[line.uuid]?.length === 0 && <p>Currently unavailable</p>}
+                    {line.variant && line.quantity > line.variant.quantity && (
+                      <p>Only {line.variant.quantity} available</p>
+                    )}
 
                     <div className="quantity-control">
                       <button
@@ -429,7 +458,7 @@ function CheckoutContent() {
 
                   <div className="cart-line-end">
                     <strong>
-                      {money(line.price * line.quantity)}
+                      {money(Number(line.variant?.price ?? line.price) * line.quantity)}
                     </strong>
 
                     <button
@@ -460,6 +489,7 @@ function CheckoutContent() {
                   placeholder="House number, street, area, city, state..."
                   rows={4}
                   minLength={10}
+                  maxLength={500}
                   required
                   disabled={submitting}
                 />
@@ -500,10 +530,10 @@ function CheckoutContent() {
                   type="button"
                   className="button-primary account-submit"
                   onClick={startCheckout}
-                  disabled={submitting || cart.length === 0}
+                  disabled={submitting || !canCheckout}
                 >
                   {submitting
-                    ? "Connecting to Monnify…"
+                    ? "Connecting to Paystack…"
                     : "Continue to secure payment →"}
                 </button>
               )}
